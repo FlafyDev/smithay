@@ -1,4 +1,8 @@
 use wayland_protocols::wp::tablet::zv2::server::{
+    zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2,
+    zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2,
+    zwp_tablet_pad_strip_v2::ZwpTabletPadStripV2,
+    zwp_tablet_pad_v2::ZwpTabletPadV2,
     zwp_tablet_seat_v2::{self, ZwpTabletSeatV2},
     zwp_tablet_tool_v2::ZwpTabletToolV2,
     zwp_tablet_v2::ZwpTabletV2,
@@ -10,6 +14,10 @@ use crate::{backend::input::TabletToolDescriptor, wayland::compositor::Composito
 
 use super::{
     tablet::TabletUserData,
+    tablet_pad::{
+        TabletPadDescriptor, TabletPadGroupUserData, TabletPadHandle, TabletPadRingUserData,
+        TabletPadStripUserData, TabletPadUserData,
+    },
     tablet_tool::{TabletToolHandle, TabletToolUserData},
 };
 use super::{
@@ -26,6 +34,7 @@ pub(crate) struct TabletSeat {
     instances: Vec<Weak<ZwpTabletSeatV2>>,
     tablets: HashMap<TabletDescriptor, TabletHandle>,
     tools: HashMap<TabletToolDescriptor, TabletToolHandle>,
+    pads: HashMap<TabletPadDescriptor, TabletPadHandle>,
 }
 
 impl fmt::Debug for TabletSeat {
@@ -34,6 +43,7 @@ impl fmt::Debug for TabletSeat {
             .field("instances", &self.instances)
             .field("tablets", &self.tablets)
             .field("tools", &self.tools)
+            .field("pads", &self.pads)
             .finish()
     }
 }
@@ -67,6 +77,10 @@ impl TabletSeatHandle {
     ) where
         D: Dispatch<ZwpTabletV2, TabletUserData>,
         D: Dispatch<ZwpTabletToolV2, TabletToolUserData>,
+        D: Dispatch<ZwpTabletPadV2, TabletPadUserData>,
+        D: Dispatch<ZwpTabletPadGroupV2, TabletPadGroupUserData>,
+        D: Dispatch<ZwpTabletPadRingV2, TabletPadRingUserData>,
+        D: Dispatch<ZwpTabletPadStripV2, TabletPadStripUserData>,
         D: TabletSeatHandler + 'static,
         D: CompositorHandler,
     {
@@ -80,6 +94,11 @@ impl TabletSeatHandle {
         // Notify new instance about available tools
         for (desc, tool) in inner.tools.iter_mut() {
             tool.new_instance(state, client, dh, seat, desc);
+        }
+
+        // Notify new instance about available pads
+        for (desc, pad) in inner.pads.iter() {
+            pad.new_instance::<D>(client, dh, seat, desc);
         }
 
         inner.instances.push(seat.downgrade());
@@ -204,6 +223,51 @@ impl TabletSeatHandle {
     /// Remove all tablet tool devices
     pub fn clear_tools(&self) {
         self.inner.lock().unwrap().tools.clear();
+    }
+
+    /// Add a tablet pad (the buttons, rings and strips of a tablet) to the
+    /// seat, e.g. on its [DeviceAdded](crate::backend::input::InputEvent::DeviceAdded)
+    /// event. Every tablet seat client gets a pad object for it.
+    ///
+    /// Returns the existing handle if the pad is already known.
+    pub fn add_pad<D>(&self, dh: &DisplayHandle, pad_desc: &TabletPadDescriptor) -> TabletPadHandle
+    where
+        D: Dispatch<ZwpTabletPadV2, TabletPadUserData>,
+        D: Dispatch<ZwpTabletPadGroupV2, TabletPadGroupUserData>,
+        D: Dispatch<ZwpTabletPadRingV2, TabletPadRingUserData>,
+        D: Dispatch<ZwpTabletPadStripV2, TabletPadStripUserData>,
+        D: 'static,
+    {
+        let inner = &mut *self.inner.lock().unwrap();
+        let instances = &inner.instances;
+        inner
+            .pads
+            .entry(pad_desc.clone())
+            .or_insert_with(|| {
+                let pad = TabletPadHandle::default();
+                for seat in instances.iter() {
+                    let Ok(seat) = seat.upgrade() else {
+                        continue;
+                    };
+                    if let Ok(client) = dh.get_client(seat.id()) {
+                        pad.new_instance::<D>(&client, dh, &seat, pad_desc);
+                    }
+                }
+                pad
+            })
+            .clone()
+    }
+
+    /// Get a handle to a tablet pad
+    pub fn get_pad(&self, pad_desc: &TabletPadDescriptor) -> Option<TabletPadHandle> {
+        self.inner.lock().unwrap().pads.get(pad_desc).cloned()
+    }
+
+    /// Remove a tablet pad (unplugged): clients are told it was removed
+    pub fn remove_pad(&self, pad_desc: &TabletPadDescriptor) {
+        if let Some(pad) = self.inner.lock().unwrap().pads.remove(pad_desc) {
+            pad.removed();
+        }
     }
 }
 
