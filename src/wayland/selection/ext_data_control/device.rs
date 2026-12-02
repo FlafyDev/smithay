@@ -97,4 +97,25 @@ where
             _ => unreachable!(),
         }
     }
+    fn destroyed(
+        _state: &mut D,
+        _client: wayland_server::backend::ClientId,
+        resource: &ExtDataControlDeviceV1,
+        data: &ExtDataControlDeviceUserData,
+    ) {
+        // Also forget the device when its client disconnects without a
+        // destructor request: otherwise every client ever connected stays
+        // in the seat's device list (memory and per-selection work grow).
+        if let Some(seat) = Seat::<D>::from_resource(&data.wl_seat) {
+            if let Some(seat_data) = seat
+                .user_data()
+                .get::<RefCell<SeatData<<D as crate::wayland::selection::SelectionHandler>::SelectionUserData>>>()
+            {
+                seat_data.borrow_mut().retain_devices(|ndd| match ndd {
+                    SelectionDevice::ExtDataControl(ndd) => ndd != resource,
+                    _ => true,
+                });
+            }
+        }
+    }
 }
