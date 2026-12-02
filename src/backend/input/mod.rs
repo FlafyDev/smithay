@@ -7,7 +7,8 @@ pub use xkbcommon::xkb::Keycode;
 mod tablet;
 
 pub use tablet::{
-    ProximityState, TabletToolAxisEvent, TabletToolButtonEvent, TabletToolCapabilities, TabletToolDescriptor,
+    ProximityState, TabletPadButtonEvent, TabletPadEvent, TabletPadRingEvent, TabletPadStripEvent,
+    TabletToolAxisEvent, TabletToolButtonEvent, TabletToolCapabilities, TabletToolDescriptor,
     TabletToolEvent, TabletToolProximityEvent, TabletToolTipEvent, TabletToolTipState, TabletToolType,
 };
 
@@ -671,6 +672,12 @@ pub trait InputBackend: Sized {
     type TabletToolTipEvent: TabletToolTipEvent<Self>;
     /// Type representing button events on tablet tool devices
     type TabletToolButtonEvent: TabletToolButtonEvent<Self>;
+    /// Type representing button events on tablet pad devices
+    type TabletPadButtonEvent: TabletPadButtonEvent<Self>;
+    /// Type representing ring events on tablet pad devices
+    type TabletPadRingEvent: TabletPadRingEvent<Self>;
+    /// Type representing strip events on tablet pad devices
+    type TabletPadStripEvent: TabletPadStripEvent<Self>;
     /// Type representing switch toggle events
     type SwitchToggleEvent: SwitchToggleEvent<Self>;
 
@@ -807,6 +814,24 @@ pub enum InputEvent<B: InputBackend> {
     TabletToolButton {
         /// The pointer button event
         event: B::TabletToolButtonEvent,
+    },
+
+    /// A tablet pad button was pressed or released
+    TabletPadButton {
+        /// The tablet pad button event
+        event: B::TabletPadButtonEvent,
+    },
+
+    /// A tablet pad ring moved
+    TabletPadRing {
+        /// The tablet pad ring event
+        event: B::TabletPadRingEvent,
+    },
+
+    /// A tablet pad strip moved
+    TabletPadStrip {
+        /// The tablet pad strip event
+        event: B::TabletPadStripEvent,
     },
 
     /// A switch was toggled

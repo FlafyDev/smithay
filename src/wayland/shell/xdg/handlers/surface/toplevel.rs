@@ -161,6 +161,9 @@ where
     ) {
         data.alive_tracker.destroy_notify();
         data.decoration.lock().unwrap().take();
+        // The dialog object holds the toplevel strongly; dropping it here
+        // breaks the cycle when the client goes away without destroying it.
+        data.dialog.lock().unwrap().take();
 
         if let Some(index) = state
             .xdg_shell_state()

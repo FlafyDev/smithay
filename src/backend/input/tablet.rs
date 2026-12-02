@@ -334,3 +334,97 @@ impl<B: InputBackend> TabletToolButtonEvent<B> for UnusedEvent {
         match *self {}
     }
 }
+
+/// Common methods of tablet pad events (the buttons, rings and strips of a
+/// graphics tablet, separate from its tools).
+pub trait TabletPadEvent<B: InputBackend>: Event<B> {
+    /// Index of the mode group the event belongs to.
+    fn mode_group(&self) -> u32;
+
+    /// The mode the group is in.
+    fn mode(&self) -> u32;
+}
+
+impl<B: InputBackend> TabletPadEvent<B> for UnusedEvent {
+    fn mode_group(&self) -> u32 {
+        match *self {}
+    }
+
+    fn mode(&self) -> u32 {
+        match *self {}
+    }
+}
+
+/// A pad button was pressed or released. Pad buttons are numbered from 0
+/// and carry no meaning of their own.
+pub trait TabletPadButtonEvent<B: InputBackend>: TabletPadEvent<B> {
+    /// The button number.
+    fn button(&self) -> u32;
+
+    /// The button state.
+    fn button_state(&self) -> ButtonState;
+}
+
+impl<B: InputBackend> TabletPadButtonEvent<B> for UnusedEvent {
+    fn button(&self) -> u32 {
+        match *self {}
+    }
+
+    fn button_state(&self) -> ButtonState {
+        match *self {}
+    }
+}
+
+/// A pad ring moved, or the interaction with it ended.
+pub trait TabletPadRingEvent<B: InputBackend>: TabletPadEvent<B> {
+    /// The ring number.
+    fn ring(&self) -> u32;
+
+    /// The position in degrees clockwise from the top (0 to 360), or
+    /// `None` when the finger lifted (the interaction ended).
+    fn position(&self) -> Option<f64>;
+
+    /// The ring was moved by a finger (rather than an unknown source).
+    fn is_finger(&self) -> bool;
+}
+
+impl<B: InputBackend> TabletPadRingEvent<B> for UnusedEvent {
+    fn ring(&self) -> u32 {
+        match *self {}
+    }
+
+    fn position(&self) -> Option<f64> {
+        match *self {}
+    }
+
+    fn is_finger(&self) -> bool {
+        match *self {}
+    }
+}
+
+/// A pad strip moved, or the interaction with it ended.
+pub trait TabletPadStripEvent<B: InputBackend>: TabletPadEvent<B> {
+    /// The strip number.
+    fn strip(&self) -> u32;
+
+    /// The position from 0.0 (top/left) to 1.0 (bottom/right), or `None`
+    /// when the finger lifted (the interaction ended).
+    fn position(&self) -> Option<f64>;
+
+    /// The strip was moved by a finger (rather than an unknown source).
+    fn is_finger(&self) -> bool;
+}
+
+impl<B: InputBackend> TabletPadStripEvent<B> for UnusedEvent {
+    fn strip(&self) -> u32 {
+        match *self {}
+    }
+
+    fn position(&self) -> Option<f64> {
+        match *self {}
+    }
+
+    fn is_finger(&self) -> bool {
+        match *self {}
+    }
+}
