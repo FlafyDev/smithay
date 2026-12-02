@@ -32,6 +32,9 @@ pub(crate) struct InputMethod {
     pub instance: Option<Instance>,
     pub popup_handle: PopupHandle,
     pub keyboard_grab: InputMethodKeyboardGrab,
+    /// The compositor's own text input is active: requests go to
+    /// [`InputMethodHandler::compositor_input`].
+    pub compositor_active: bool,
 }
 
 #[derive(Debug)]
@@ -61,10 +64,15 @@ impl InputMethodHandle {
             instance.serial = 0;
             instance.object.unavailable();
         } else {
-            inner.instance = Some(Instance {
+            let mut new = Instance {
                 object: instance.clone(),
                 serial: 0,
-            });
+            };
+            if inner.compositor_active {
+                new.object.activate();
+                new.done();
+            }
+            inner.instance = Some(new);
         }
     }
 
@@ -91,6 +99,41 @@ impl InputMethodHandle {
     {
         let mut inner = self.inner.lock().unwrap();
         f(&mut inner);
+    }
+
+    /// Activate the input method for a text field the compositor draws
+    /// itself (no client text-input is focused). Until
+    /// [`Self::deactivate_compositor_input`], the input method's text goes
+    /// to [`InputMethodHandler::compositor_input`]. Without an input method
+    /// this only records the state; one that binds later is activated.
+    pub fn activate_compositor_input(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        if inner.compositor_active {
+            return;
+        }
+        inner.compositor_active = true;
+        if let Some(instance) = inner.instance.as_mut() {
+            instance.object.activate();
+            instance.done();
+        }
+    }
+
+    /// Deactivate the input method for the compositor's own text input.
+    pub fn deactivate_compositor_input(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        if !inner.compositor_active {
+            return;
+        }
+        inner.compositor_active = false;
+        if let Some(instance) = inner.instance.as_mut() {
+            instance.object.deactivate();
+            instance.done();
+        }
+    }
+
+    /// Whether the compositor's own text input is active.
+    pub fn compositor_input_active(&self) -> bool {
+        self.inner.lock().unwrap().compositor_active
     }
 
     /// Indicates that an input method has grabbed a keyboard
@@ -204,6 +247,48 @@ where
         _dh: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) {
+        if data.handle.compositor_input_active() {
+            let event = match &request {
+                zwp_input_method_v2::Request::CommitString { text } => {
+                    Some(super::CompositorInputEvent::CommitString(text.clone()))
+                }
+                zwp_input_method_v2::Request::SetPreeditString {
+                    text,
+                    cursor_begin,
+                    cursor_end,
+                } => Some(super::CompositorInputEvent::PreeditString {
+                    text: text.clone(),
+                    cursor_begin: *cursor_begin,
+                    cursor_end: *cursor_end,
+                }),
+                zwp_input_method_v2::Request::DeleteSurroundingText {
+                    before_length,
+                    after_length,
+                } => Some(super::CompositorInputEvent::DeleteSurroundingText {
+                    before_length: *before_length,
+                    after_length: *after_length,
+                }),
+                zwp_input_method_v2::Request::Commit { serial } => {
+                    let current = data
+                        .handle
+                        .inner
+                        .lock()
+                        .unwrap()
+                        .instance
+                        .as_ref()
+                        .map(|i| i.serial)
+                        .unwrap_or(0);
+                    // A commit for an older serial is stale (the input
+                    // method had not seen the latest state yet).
+                    (*serial == current).then_some(super::CompositorInputEvent::Done)
+                }
+                _ => None,
+            };
+            if let Some(event) = event {
+                state.compositor_input(event);
+                return;
+            }
+        }
         match request {
             zwp_input_method_v2::Request::CommitString { text } => {
                 data.text_input_handle.with_active_text_input(|ti, _surface| {

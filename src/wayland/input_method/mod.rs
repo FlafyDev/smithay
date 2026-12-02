@@ -109,6 +109,41 @@ pub trait InputMethodHandler {
 
     /// Sets the parent location so the popup surface can be placed correctly
     fn parent_geometry(&self, parent: &WlSurface) -> Rectangle<i32, Logical>;
+
+    /// The input method sent text for the compositor's own text input (see
+    /// [`InputMethodHandle::activate_compositor_input`]) instead of a
+    /// client's. Events arrive as the input method sends them; apply them
+    /// on [`CompositorInputEvent::Done`]. Ignored by default.
+    fn compositor_input(&mut self, event: CompositorInputEvent) {
+        let _ = event;
+    }
+}
+
+/// Input method requests for the compositor's own text input (a text field
+/// drawn by the compositor, which has no `zwp_text_input_v3` object).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompositorInputEvent {
+    /// Text to insert at the cursor, replacing the preedit text.
+    CommitString(String),
+    /// Preedit text to show at the cursor, with the cursor range inside it
+    /// in bytes (both -1 to hide the cursor).
+    PreeditString {
+        /// The text.
+        text: String,
+        /// Start of the cursor range.
+        cursor_begin: i32,
+        /// End of the cursor range.
+        cursor_end: i32,
+    },
+    /// Delete this many bytes before and after the cursor.
+    DeleteSurroundingText {
+        /// Bytes before the cursor.
+        before_length: u32,
+        /// Bytes after the cursor.
+        after_length: u32,
+    },
+    /// The input method committed the state above (`commit`): apply it.
+    Done,
 }
 
 /// Extends [Seat] with input method functionality
